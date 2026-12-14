@@ -1,0 +1,15 @@
+[package]
+name = "sourcebook"
+version = "0.1.0"
+edition = "2024"
+description = "Markdown literate programming tool. Generate source code from Markdown file code snippets"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+ignore = "0.4"
+pulldown-cmark = { version = "0.13.4", default-features = false } # No need for the cli and the renderer
+path-clean = "1.0.1"
+tempfile = "3.27.0"

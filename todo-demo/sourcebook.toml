@@ -1,0 +1,3 @@
+root_dir = "source"
+files = ["**/*.sb.md"]
+out_dir = "generated"
