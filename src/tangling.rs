@@ -178,14 +178,13 @@ mod tests {
         let content = fs::read_to_string(dir.path().join("config.json")).unwrap();
         assert_eq!(
             content,
-            concat!(
-                "{\n",
-                "  \"routes\": [\n",
-                "    \"GET /tickets\",\n",
-                "    \"POST /tickets\"\n",
-                "  ]\n",
-                "}\n"
-            )
+            r#"{
+  "routes": [
+    "GET /tickets",
+    "POST /tickets"
+  ]
+}
+"#
         );
     }
 

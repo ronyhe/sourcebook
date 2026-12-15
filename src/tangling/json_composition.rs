@@ -81,26 +81,25 @@ mod tests {
         let content = fs::read_to_string(output).unwrap();
         assert_eq!(
             content,
-            concat!(
-                "{\n",
-                "  \"roles\": {\n",
-                "    \"agent\": {\n",
-                "      \"can\": [\n",
-                "        \"read\"\n",
-                "      ]\n",
-                "    },\n",
-                "    \"manager\": {\n",
-                "      \"can\": [\n",
-                "        \"assign\"\n",
-                "      ]\n",
-                "    }\n",
-                "  },\n",
-                "  \"routes\": [\n",
-                "    \"GET /tickets\",\n",
-                "    \"POST /tickets\"\n",
-                "  ]\n",
-                "}\n"
-            )
+            r#"{
+  "roles": {
+    "agent": {
+      "can": [
+        "read"
+      ]
+    },
+    "manager": {
+      "can": [
+        "assign"
+      ]
+    }
+  },
+  "routes": [
+    "GET /tickets",
+    "POST /tickets"
+  ]
+}
+"#
         );
     }
 
