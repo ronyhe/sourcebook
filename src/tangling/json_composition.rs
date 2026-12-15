@@ -1,3 +1,5 @@
+//! Temporary jq-backed JSON composition.
+
 use anyhow::{Context, Result, bail};
 use std::io::{Seek, Write};
 use std::path::Path;
@@ -6,7 +8,7 @@ use std::{fs, io};
 
 const FILTER: &str = include_str!("json_composition.jq");
 
-pub(crate) fn write_file(final_path: &Path, fragment_paths: &[&Path]) -> Result<()> {
+pub fn write_file(final_path: &Path, fragment_paths: &[&Path]) -> Result<()> {
     let mut jq_output = tempfile::tempfile().context("failed to create temporary jq output")?;
     let stdout = jq_output
         .try_clone()

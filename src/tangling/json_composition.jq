@@ -1,3 +1,4 @@
+# Merge fragments without silently resolving scalar or type conflicts.
 def compose($left; $right; $path):
   if ($left | type) == "object" and ($right | type) == "object" then
     reduce ($right | keys_unsorted[]) as $key ($left;

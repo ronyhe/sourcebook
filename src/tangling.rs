@@ -1,5 +1,6 @@
+mod json_composition;
+
 use crate::extraction::Snippet;
-use crate::json_composition;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::io::Write;
