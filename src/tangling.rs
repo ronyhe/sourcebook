@@ -1,3 +1,5 @@
+mod json_composition;
+
 use crate::extraction::Snippet;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
@@ -58,25 +60,36 @@ impl Tangler {
         for (path, sections) in &self.files {
             let final_path = out_dir.join(path);
             ensure_parent_dir(&final_path)?;
-            let mut writer = io::BufWriter::new(
-                fs::File::create(&final_path)
-                    .with_context(|| format!("failed to create file: {}", final_path.display()))?,
-            );
-            for section_file_path in sections.iter().flatten() {
-                let mut src_file = fs::File::open(section_file_path).with_context(|| {
-                    format!(
-                        "failed to open section file: {}",
-                        section_file_path.display()
-                    )
-                })?;
-                io::copy(&mut src_file, &mut writer)?;
+            if path.extension().is_some_and(|ext| ext == "json") {
+                let fragment_paths: Vec<_> =
+                    sections.iter().flatten().map(PathBuf::as_path).collect();
+                json_composition::write_file(&final_path, &fragment_paths)?;
+            } else {
+                write_concatenated_file(&final_path, sections)?;
             }
-            writer
-                .flush()
-                .with_context(|| format!("failed to write file: {}", final_path.display()))?;
         }
         Ok(())
     }
+}
+
+fn write_concatenated_file(final_path: &Path, sections: &[Option<PathBuf>]) -> Result<()> {
+    let mut writer = io::BufWriter::new(
+        fs::File::create(final_path)
+            .with_context(|| format!("failed to create file: {}", final_path.display()))?,
+    );
+    for section_file_path in sections.iter().flatten() {
+        let mut src_file = fs::File::open(section_file_path).with_context(|| {
+            format!(
+                "failed to open section file: {}",
+                section_file_path.display()
+            )
+        })?;
+        io::copy(&mut src_file, &mut writer)?;
+    }
+    writer
+        .flush()
+        .with_context(|| format!("failed to write file: {}", final_path.display()))?;
+    Ok(())
 }
 
 fn append_to_file(path: &PathBuf, content: &str) -> Result<()> {
@@ -141,6 +154,38 @@ mod tests {
         tang.write_files(dir.path()).unwrap();
         let f1_content = fs::read_to_string(dir.path().join("f1")).unwrap();
         assert_eq!(f1_content, "A1A2");
+    }
+
+    #[test]
+    fn sends_json_fragments_to_composition_in_section_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tang = tangler();
+        tang.entangle(snippet(
+            "config.json",
+            "c",
+            r#"{"routes":["POST /tickets"]}"#,
+        ))
+        .unwrap();
+        tang.entangle(snippet(
+            "config.json",
+            "a",
+            r#"{"routes":["GET /tickets"]}"#,
+        ))
+        .unwrap();
+
+        tang.write_files(dir.path()).unwrap();
+
+        let content = fs::read_to_string(dir.path().join("config.json")).unwrap();
+        assert_eq!(
+            content,
+            r#"{
+  "routes": [
+    "GET /tickets",
+    "POST /tickets"
+  ]
+}
+"#
+        );
     }
 
     fn snippet(file: &str, section: &str, content: &str) -> Snippet {
