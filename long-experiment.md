@@ -96,10 +96,12 @@ The orchestration platform must support:
 
 - fresh agents with no inherited conversation history;
 - at least two concurrent subject agents and 112 sessions for the run;
-- isolation that prevents subjects from reading sibling repositories, controller files, hidden checks, rubrics, and the other condition;
+- assigning each subject a specific working directory and prompt;
 - cumulative per-session token and tool-action telemetry at agent-turn boundaries, including controller usage;
 - stopping further agent turns when a resource limit is reached;
 - interruption of timed-out agents while preserving their partial changes.
+
+Filesystem sandboxing, containers, separate operating-system users, and separate machines are not required. Keep P, C, and controller material in distinct directories; place hidden checks and rubrics outside subject workspaces; and explicitly instruct subjects not to inspect parent or sibling directories. Record whether stronger isolation happened to be available. Actual cross-condition or hidden-material access is contamination, but the mere absence of an enforced filesystem boundary is not a blocker.
 
 ## Conditions
 
@@ -122,12 +124,12 @@ Run two primary conditions.
 
 Do not add a code-only condition to this pilot. The relevant comparison is prose-first development versus conventional code with equivalent initial documentation.
 
-## Isolation and blinding
+## Directory layout and blinding
 
 - Create an experiment workspace outside the Sourcebook repository. Worktrees must never be placed inside the repository.
 - Keep controller files, hidden tests, rubrics, and the fact ledger outside subject workspaces.
-- Give subject agents access only to their assigned repository and their public task prompt. Explicitly instruct them not to inspect parent or sibling directories.
-- When the platform supports it, enforce filesystem or workspace isolation. If isolation is unavailable, use separate directories, do not reveal controller paths, and record the limitation.
+- Assign each subject its repository as the working directory and give it only the public task prompt. Explicitly instruct it not to inspect parent or sibling directories.
+- Use separate directories and do not reveal controller paths. Stronger filesystem or workspace isolation may be used when readily available, but it is not required; record the actual arrangement.
 - Spawn subject agents without parent conversation history. On Codex, use a no-history fork or equivalent.
 - Run the two agents for a paired task concurrently when possible. Use at most two subject agents concurrently. If concurrency is unavailable, alternate arm order between tasks: P then C for odd-numbered tasks and C then P for even-numbered tasks.
 - Evaluators must see anonymized labels such as A and B, not `Sourcebook` and `conventional`, whenever the artifact under review does not inherently reveal the condition.

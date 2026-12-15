@@ -93,10 +93,12 @@ The orchestration platform must support:
 
 - fresh agents with no inherited conversation history;
 - at least two concurrent agents and 24 sessions for the run;
-- isolation that prevents subjects from reading sibling repositories, controller files, hidden checks, rubrics, and the other condition;
+- assigning each subject a specific working directory and prompt;
 - cumulative per-session token and tool-action telemetry at agent-turn boundaries, including controller usage;
 - stopping further agent turns when a resource limit is reached;
 - interruption of timed-out agents while preserving their partial changes.
+
+Filesystem sandboxing, containers, separate operating-system users, and separate machines are not required. Keep P, C, and controller material in distinct directories; place hidden checks and rubrics outside subject workspaces; and explicitly instruct subjects not to inspect parent or sibling directories. Record whether stronger isolation happened to be available. Actual cross-condition or hidden-material access is contamination, but the mere absence of an enforced filesystem boundary is not a blocker.
 
 ## Hard limits
 
@@ -129,7 +131,7 @@ An edit-test iteration begins with the first repository mutation after the previ
 
 Stop an attempt when any per-session limit is reached. A final model turn may cross its token limit because usage is reported afterward; record the overshoot and allow no further turn. Stop the entire experiment when any overall limit is reached.
 
-## Output and isolation
+## Output and directory layout
 
 Create a persistent experiment root outside Sourcebook with separate `workspace/` and `results/<run-id>/` directories. Use a filename-safe ISO-8601 UTC run ID and record every absolute path.
 
@@ -157,7 +159,7 @@ Finish this phase within 15 minutes.
 2. Autonomously choose and create the external experiment root and verify available space. Do not write inside Sourcebook. Set an external `CARGO_TARGET_DIR` only if a Sourcebook build is required.
 3. Record the Sourcebook commit and exact status, executable path, version, hash, and provenance, Python and `jq` versions, operating system, model, reasoning setting, time, and all resource limits. Record Rust and Cargo versions only if a build was required.
 4. Verify that the required tools and matching `sourcebook` executable run normally. If the executable must be built, use the user-installed Rust toolchain and run only `cargo build --locked` with the external target directory. Do not run Sourcebook's full Rust test or lint suites as part of this experiment.
-5. Verify that fresh no-history agents can be created and isolated.
+5. Verify that fresh no-history agents can be created with an assigned working directory and prompt. Create separate P, C, and controller directories and record whether optional filesystem sandboxing is available; do not block solely because it is unavailable.
 6. Verify that cumulative token and tool-action usage is directly observable at agent-turn boundaries and that further turns can be stopped. Perform one non-mutating telemetry check. If this is unavailable, stop; do not estimate usage.
 7. Demonstrate that Sourcebook can naturally compose at least one shared structured output from contributions in two feature-oriented narrative documents. It must detect a conflicting key and generate deterministic, parseable output without hand-editing, delimiter tricks, or an experiment-specific postprocessor.
 
