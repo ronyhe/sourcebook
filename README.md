@@ -97,8 +97,53 @@ not followed. Matched files are processed in a deterministic order.
 Not all generated artifacts are plain source files.
 
 For structured formats such as JSON, concatenating snippets is not enough. Sourcebook will need simple, predictable ways
-to merge fragments. A likely early approach is to support `jq`-style composition for fusing JSON parts into one valid
-output document.
+to merge fragments. The general model for structured formats is still undecided.
+
+### Temporary jq JSON Composition
+
+As an explicitly temporary measure, Sourcebook composes output paths whose extension is `.json` with the external `jq`
+executable. Projects that generate JSON therefore require `jq` to be available on `PATH`; all other outputs continue to
+use normal section concatenation.
+
+Each snippet targeting a JSON output must be a complete JSON object. Sourcebook passes the ordered fragments to `jq`,
+recursively merges objects, concatenates arrays, and sorts object keys in the generated output. Array order follows the
+normal Sourcebook order: configured section order, then input file path order, then snippet order within each input file.
+
+For example, two narrative files can contribute independent fragments to the same output:
+
+````markdown
+```json -> config/policy.json body
+{
+  "roles": {
+    "agent": { "permissions": ["tickets.read"] }
+  },
+  "routes": [
+    { "method": "GET", "path": "/tickets" }
+  ]
+}
+```
+````
+
+````markdown
+```json -> config/policy.json body
+{
+  "roles": {
+    "manager": { "permissions": ["tickets.read", "tickets.assign"] }
+  },
+  "routes": [
+    { "method": "POST", "path": "/tickets" }
+  ]
+}
+```
+````
+
+Competing scalar values or incompatible value types at the same path are rejected rather than silently overwritten. For
+example, fragments that assign both `24` and `48` to `/policy/sla_hours` cause generation to fail. Arrays are the one
+intentional exception: contributions to the same array are appended in deterministic order.
+
+This is not the intended general structured-format architecture. It deliberately exposes the external `jq` dependency,
+supports JSON only, and may be replaced or removed after the structured-format experiments provide evidence for a more
+complete design.
 
 ## Initial Plan
 

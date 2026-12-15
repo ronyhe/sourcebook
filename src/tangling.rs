@@ -1,10 +1,37 @@
 use crate::extraction::Snippet;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
-use std::io::Write;
+use std::ffi::OsStr;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::{fs, io};
 use tempfile::TempDir;
+
+const JQ_JSON_COMPOSITION_FILTER: &str = r#"
+def compose($left; $right; $path):
+  if ($left | type) == "object" and ($right | type) == "object" then
+    reduce ($right | keys_unsorted[]) as $key ($left;
+      if has($key) then
+        .[$key] = compose(.[$key]; $right[$key]; $path + [$key])
+      else
+        .[$key] = $right[$key]
+      end
+    )
+  elif ($left | type) == "array" and ($right | type) == "array" then
+    $left + $right
+  else
+    error("conflicting JSON fragments at /" + ($path | map(tostring) | join("/")))
+  end;
+
+reduce .[] as $fragment ({};
+  if ($fragment | type) != "object" then
+    error("JSON fragment must be an object")
+  else
+    compose(.; $fragment; [])
+  end
+)
+"#;
 
 pub struct Tangler {
     counter: usize,
@@ -58,25 +85,92 @@ impl Tangler {
         for (path, sections) in &self.files {
             let final_path = out_dir.join(path);
             ensure_parent_dir(&final_path)?;
-            let mut writer = io::BufWriter::new(
-                fs::File::create(&final_path)
-                    .with_context(|| format!("failed to create file: {}", final_path.display()))?,
-            );
-            for section_file_path in sections.iter().flatten() {
-                let mut src_file = fs::File::open(section_file_path).with_context(|| {
-                    format!(
-                        "failed to open section file: {}",
-                        section_file_path.display()
-                    )
-                })?;
-                io::copy(&mut src_file, &mut writer)?;
+            if path.extension().is_some_and(|ext| ext == "json") {
+                write_json_file_with_jq(&final_path, sections)?;
+            } else {
+                write_concatenated_file(&final_path, sections)?;
             }
-            writer
-                .flush()
-                .with_context(|| format!("failed to write file: {}", final_path.display()))?;
         }
         Ok(())
     }
+}
+
+fn write_concatenated_file(final_path: &Path, sections: &[Option<PathBuf>]) -> Result<()> {
+    let mut writer = io::BufWriter::new(
+        fs::File::create(final_path)
+            .with_context(|| format!("failed to create file: {}", final_path.display()))?,
+    );
+    for section_file_path in sections.iter().flatten() {
+        let mut src_file = fs::File::open(section_file_path).with_context(|| {
+            format!(
+                "failed to open section file: {}",
+                section_file_path.display()
+            )
+        })?;
+        io::copy(&mut src_file, &mut writer)?;
+    }
+    writer
+        .flush()
+        .with_context(|| format!("failed to write file: {}", final_path.display()))?;
+    Ok(())
+}
+
+fn write_json_file_with_jq(final_path: &Path, sections: &[Option<PathBuf>]) -> Result<()> {
+    write_json_file_with_program(OsStr::new("jq"), final_path, sections)
+}
+
+fn write_json_file_with_program(
+    program: &OsStr,
+    final_path: &Path,
+    sections: &[Option<PathBuf>],
+) -> Result<()> {
+    let mut jq_output = tempfile::tempfile().context("failed to create temporary jq output")?;
+    let stdout = jq_output
+        .try_clone()
+        .context("failed to prepare temporary jq output")?;
+    let section_paths: Vec<_> = sections.iter().flatten().collect();
+
+    let child = Command::new(program)
+        .args(["--slurp", "--sort-keys", JQ_JSON_COMPOSITION_FILTER, "--"])
+        .args(section_paths)
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| {
+            format!(
+                "failed to run jq for {} (temporary JSON composition requires jq on PATH)",
+                final_path.display()
+            )
+        })?;
+    let output = child.wait_with_output().with_context(|| {
+        format!(
+            "failed to wait for jq while writing {}",
+            final_path.display()
+        )
+    })?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        bail!(
+            "jq failed to compose {}: {}",
+            final_path.display(),
+            stderr.trim()
+        );
+    }
+
+    jq_output
+        .rewind()
+        .context("failed to read temporary jq output")?;
+    let mut writer = io::BufWriter::new(
+        fs::File::create(final_path)
+            .with_context(|| format!("failed to create file: {}", final_path.display()))?,
+    );
+    io::copy(&mut jq_output, &mut writer)
+        .with_context(|| format!("failed to write file: {}", final_path.display()))?;
+    writer
+        .flush()
+        .with_context(|| format!("failed to write file: {}", final_path.display()))?;
+    Ok(())
 }
 
 fn append_to_file(path: &PathBuf, content: &str) -> Result<()> {
@@ -141,6 +235,118 @@ mod tests {
         tang.write_files(dir.path()).unwrap();
         let f1_content = fs::read_to_string(dir.path().join("f1")).unwrap();
         assert_eq!(f1_content, "A1A2");
+    }
+
+    #[test]
+    fn composes_json_objects_and_arrays_in_section_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tang = tangler();
+        tang.entangle(snippet(
+            "config.json",
+            "c",
+            r#"{"roles":{"manager":{"can":["assign"]}},"routes":["POST /tickets"]}"#,
+        ))
+        .unwrap();
+        tang.entangle(snippet(
+            "config.json",
+            "a",
+            r#"{"roles":{"agent":{"can":["read"]}},"routes":["GET /tickets"]}"#,
+        ))
+        .unwrap();
+
+        tang.write_files(dir.path()).unwrap();
+
+        let content = fs::read_to_string(dir.path().join("config.json")).unwrap();
+        assert_eq!(
+            content,
+            concat!(
+                "{\n",
+                "  \"roles\": {\n",
+                "    \"agent\": {\n",
+                "      \"can\": [\n",
+                "        \"read\"\n",
+                "      ]\n",
+                "    },\n",
+                "    \"manager\": {\n",
+                "      \"can\": [\n",
+                "        \"assign\"\n",
+                "      ]\n",
+                "    }\n",
+                "  },\n",
+                "  \"routes\": [\n",
+                "    \"GET /tickets\",\n",
+                "    \"POST /tickets\"\n",
+                "  ]\n",
+                "}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn rejects_conflicting_json_values_without_writing_the_output() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tang = tangler();
+        tang.entangle(snippet(
+            "config.json",
+            "a",
+            r#"{"policy":{"sla_hours":24}}"#,
+        ))
+        .unwrap();
+        tang.entangle(snippet(
+            "config.json",
+            "b",
+            r#"{"policy":{"sla_hours":48}}"#,
+        ))
+        .unwrap();
+
+        let error = tang.write_files(dir.path()).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("conflicting JSON fragments at /policy/sla_hours")
+        );
+        assert!(!dir.path().join("config.json").exists());
+    }
+
+    #[test]
+    fn rejects_a_json_fragment_that_is_not_an_object() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tang = tangler();
+        tang.entangle(snippet("config.json", "a", r#"["not", "an", "object"]"#))
+            .unwrap();
+
+        let error = tang.write_files(dir.path()).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("JSON fragment must be an object")
+        );
+        assert!(!dir.path().join("config.json").exists());
+    }
+
+    #[test]
+    fn reports_when_the_jq_program_cannot_be_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("fragment.json");
+        fs::write(&input, "{}").unwrap();
+        let output = dir.path().join("config.json");
+        let sections = vec![Some(input)];
+
+        let error = write_json_file_with_program(
+            OsStr::new("sourcebook-test-jq-does-not-exist"),
+            &output,
+            &sections,
+        )
+        .unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("temporary JSON composition requires jq on PATH")
+        );
+        assert!(!output.exists());
     }
 
     fn snippet(file: &str, section: &str, content: &str) -> Snippet {
