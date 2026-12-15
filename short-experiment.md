@@ -48,7 +48,7 @@ Verify every prerequisite before starting the experiment clock. A missing or ina
 
 - Use the Sourcebook checkout already provided to the controller. Treat its current `HEAD` as the revision under test and record the full commit hash and exact initial Git status; do not ask the user to select a revision or clean the checkout.
 - Treat every pre-existing modification and untracked file as user-owned state. The protocol itself may be supplied inside or outside the checkout. Read it in place, do not move or delete it, and restore the checkout to the exact initial status at the end.
-- Provide a working `sourcebook` executable built from the requested revision. Record its absolute path, reported version, SHA-256 hash, and provenance. If no matching executable is supplied, build it once from the checkout as described below.
+- Provide a working `sourcebook` executable corresponding to the checkout. Record its absolute path, reported version, and SHA-256 hash. If it is unavailable, stop and report the blocker.
 
 ### Machine tools
 
@@ -60,9 +60,7 @@ The normal user environment must provide:
 - `jq` on `PATH`, which Sourcebook requires for JSON composition;
 - standard shell and checksum utilities.
 
-Rust and Cargo are required only when a matching Sourcebook executable must be built on the machine. In that case, use a recent user-installed toolchain, ensure the dependencies selected by `Cargo.lock` are cached or normally downloadable, and never change the lockfile. Clippy is not required for this experiment.
-
-Choose a persistent writable directory outside Sourcebook with at least 2 GiB free for experimental repositories, transient work, retained evidence, and optional build output. If a build is needed, set `CARGO_TARGET_DIR` to a directory inside it so the build does not write `target/` inside Sourcebook.
+Choose a persistent writable directory outside Sourcebook with at least 2 GiB free for experimental repositories, transient work, and retained evidence.
 
 Before starting the clock, verify command availability, the checked-out revision, and the exact initial checkout status:
 
@@ -76,16 +74,7 @@ command -v sourcebook
 sourcebook --version
 ```
 
-If Python 3 is not named `python3`, set `SOURCEBOOK_TEST_PYTHON` to its absolute path and record it. Calculate and record the Sourcebook executable's SHA-256 hash with the machine's standard checksum tool.
-
-Only when a matching executable is not already available, set the external target directory and build it once:
-
-```bash
-export CARGO_TARGET_DIR=/absolute/external/path/sourcebook-target
-cargo build --locked
-```
-
-After the build, make the resulting `sourcebook` executable available to experimental repositories through its absolute path or `PATH`.
+If Python 3 is not named `python3`, set `SOURCEBOOK_TEST_PYTHON` to its absolute path and record it. Calculate and record the Sourcebook executable's SHA-256 hash with the machine's standard checksum tool. Make the executable available to experimental repositories through its absolute path or `PATH`.
 
 ### Agent platform
 
@@ -156,9 +145,9 @@ Do not store credentials, secrets, dependency caches, build output, or chain-of-
 Finish this phase within 15 minutes.
 
 1. Select the current Sourcebook `HEAD` as the revision under test and record the exact initial Git status. Preserve all pre-existing changes and untracked files; do not ask for cleanup.
-2. Autonomously choose and create the external experiment root and verify available space. Do not write inside Sourcebook. Set an external `CARGO_TARGET_DIR` only if a Sourcebook build is required.
-3. Record the Sourcebook commit and exact status, executable path, version, hash, and provenance, Python and `jq` versions, operating system, model, reasoning setting, time, and all resource limits. Record Rust and Cargo versions only if a build was required.
-4. Verify that the required tools and matching `sourcebook` executable run normally. If the executable must be built, use the user-installed Rust toolchain and run only `cargo build --locked` with the external target directory. Do not run Sourcebook's full Rust test or lint suites as part of this experiment.
+2. Autonomously choose and create the external experiment root and verify available space. Do not write inside Sourcebook.
+3. Record the Sourcebook commit and exact status, executable path, version and hash, Python and `jq` versions, operating system, model, reasoning setting, time, and all resource limits.
+4. Verify that the required tools and `sourcebook` executable run normally.
 5. Verify that fresh no-history agents can be created with an assigned working directory and prompt. Create separate P, C, and controller directories and record whether optional filesystem sandboxing is available; do not block solely because it is unavailable.
 6. Verify that cumulative token and tool-action usage is directly observable at agent-turn boundaries and that further turns can be stopped. Perform one non-mutating telemetry check. If this is unavailable, stop; do not estimate usage.
 7. Demonstrate that Sourcebook can naturally compose at least one shared structured output from contributions in two feature-oriented narrative documents. It must detect a conflicting key and generate deterministic, parseable output without hand-editing, delimiter tricks, or an experiment-specific postprocessor.

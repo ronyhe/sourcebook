@@ -38,7 +38,7 @@ This is a controlled descriptive pilot, not a definitive scientific result. It i
 6. Do not compensate for a Sourcebook limitation with human edits, a monolithic ownership workaround, or a simplified application.
 7. Do not alter the protocol after seeing comparative results. Record deviations instead.
 8. Do not treat generated files as the authoring surface in the prose-first condition.
-9. Never edit Sourcebook's generated or lock files, including `Cargo.lock`.
+9. Never edit Sourcebook's generated or lock files.
 10. Do not modify the Sourcebook working tree or history while running the experiment. Store all results, controller material, experimental repositories, and immutable checkpoints outside it. Do not create commits or push anything.
 
 The controller must run autonomously. Do not ask the user for permissions, paths, implementation choices, tooling substitutions, protocol changes, or rescue. Choose safe in-scope defaults when the protocol permits a choice. When a required prerequisite or validity condition is unavailable, preserve direct evidence, write `BLOCKED.md`, and stop.
@@ -51,7 +51,7 @@ Verify every prerequisite before starting the experiment clock. A missing or ina
 
 - Use the Sourcebook checkout already provided to the controller. Treat its current `HEAD` as the revision under test and record the full commit hash and exact initial Git status; do not ask the user to select a revision or clean the checkout.
 - Treat every pre-existing modification and untracked file as user-owned state. The protocol itself may be supplied inside or outside the checkout. Read it in place, do not move or delete it, and restore the checkout to the exact initial status at the end.
-- Provide a working `sourcebook` executable built from the requested revision. Record its absolute path, reported version, SHA-256 hash, and provenance. If no matching executable is supplied, build it once from the checkout as described below.
+- Provide a working `sourcebook` executable corresponding to the checkout. Record its absolute path, reported version, and SHA-256 hash. If it is unavailable, stop and report the blocker.
 
 ### Machine tools
 
@@ -63,9 +63,7 @@ The normal user environment must provide:
 - `jq` on `PATH`, which Sourcebook requires for JSON composition;
 - standard shell and checksum utilities.
 
-Rust and Cargo are required only when a matching Sourcebook executable must be built on the machine. In that case, use a recent user-installed toolchain, ensure the dependencies selected by `Cargo.lock` are cached or normally downloadable, and never change the lockfile. Clippy is not required for this experiment.
-
-Choose a persistent writable directory outside Sourcebook with at least 4 GiB free for experimental repositories, transient work, retained evidence, and optional build output. If a build is needed, set `CARGO_TARGET_DIR` to a directory inside it so the build does not write `target/` inside Sourcebook.
+Choose a persistent writable directory outside Sourcebook with at least 4 GiB free for experimental repositories, transient work, and retained evidence.
 
 Before starting the clock, verify command availability, the checked-out revision, and the exact initial checkout status:
 
@@ -79,16 +77,7 @@ command -v sourcebook
 sourcebook --version
 ```
 
-If Python 3 is not named `python3`, set `SOURCEBOOK_TEST_PYTHON` to its absolute path and record it. Calculate and record the Sourcebook executable's SHA-256 hash with the machine's standard checksum tool.
-
-Only when a matching executable is not already available, set the external target directory and build it once:
-
-```bash
-export CARGO_TARGET_DIR=/absolute/external/path/sourcebook-target
-cargo build --locked
-```
-
-After the build, make the resulting `sourcebook` executable available to experimental repositories through its absolute path or `PATH`.
+If Python 3 is not named `python3`, set `SOURCEBOOK_TEST_PYTHON` to its absolute path and record it. Calculate and record the Sourcebook executable's SHA-256 hash with the machine's standard checksum tool. Make the executable available to experimental repositories through its absolute path or `PATH`.
 
 ### Agent platform
 
@@ -193,9 +182,9 @@ Token and tool-action telemetry are required for every agent session. The contro
 Before creating the fixture:
 
 1. Select the current Sourcebook `HEAD` as the revision under test and record the exact initial Git status. Preserve all pre-existing changes and untracked files; do not ask for cleanup.
-2. Autonomously choose and create the external experiment root and verify available space. Do not write inside Sourcebook. Set an external `CARGO_TARGET_DIR` only if a Sourcebook build is required.
-3. Record the Sourcebook Git commit and exact status, executable path, version, hash, and provenance, Python and `jq` versions, operating system, agent model, available orchestration mechanism, and time. Record Rust and Cargo versions only if a build was required.
-4. Verify that the required tools and matching `sourcebook` executable run normally. If the executable must be built, use the user-installed Rust toolchain and run only `cargo build --locked` with the external target directory. Do not run Sourcebook's full Rust test or lint suites as part of this experiment.
+2. Autonomously choose and create the external experiment root and verify available space. Do not write inside Sourcebook.
+3. Record the Sourcebook Git commit and exact status, executable path, version and hash, Python and `jq` versions, operating system, agent model, available orchestration mechanism, and time.
+4. Verify that the required tools and `sourcebook` executable run normally.
 5. Confirm that fresh no-history agents can be created and independently monitored.
 6. Confirm that cumulative per-session token and tool-action usage is directly observable at agent-turn boundaries and that the controller can stop further turns when a cap is reached. Record the platform's exact usage fields and counting semantics.
 7. Run one unscored, non-repository-mutating telemetry check to verify that the recorded totals increase as documented and that no cached-input or reasoning-token field is double-counted. This check may validate measurement only; it must not be used to tune the budgets after results are observed.
@@ -476,7 +465,7 @@ Do not inspect comparative aggregate results in order to decide whether to chang
 Stop immediately and write `BLOCKED.md` or a clearly marked incomplete `report.md` if any of these occurs:
 
 - the structured-format readiness gate fails;
-- the requested Sourcebook revision or executable provenance cannot be established;
+- the `sourcebook` executable is unavailable or fails the readiness check;
 - fresh no-history subject agents are unavailable;
 - baseline behavioral or explanatory equivalence cannot be established;
 - hidden tests, rubrics, or the other condition leak into a subject workspace;
